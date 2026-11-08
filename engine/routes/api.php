@@ -85,6 +85,8 @@ Route::prefix('v1')->group(function (): void {
             // Umlauf-Pflege (I-14): Haltestellen-Editor und die Entscheidungen daraus.
             // Die Kette führt, die Kursnummer ist ein Etikett daran (KURSE §2 K2).
             Route::get('stop-links', [StopLinkController::class, 'index'])->name('admin.stop-links.index');
+            // Netzweite Versionsstände — erst der Stand, dann die Haltestelle (KURSE §2 K7).
+            Route::get('stop-links/stands', [StopLinkController::class, 'stands'])->name('admin.stop-links.stands');
 
             // Mengen-Lauf ueber einen Zeitraum: die naechste Abfahrt uebernehmen (FIFO) oder die
             // Anschluesse wieder loesen. Die Vorschau (GET) ist garantiert folgenlos.

@@ -15,6 +15,7 @@ params:query {
   period: 1
   day_type: mo_fr
   ~stand: 0
+  ~on: 2026-11-03
 }
 
 auth:bearer {
@@ -132,6 +133,11 @@ docs {
   womoeglich auf verschiedenen Staenden, und die Auswahl waere mehrdeutig. Ein *Stand* ist ein
   Zeitabschnitt, in dem sich an den hier beteiligten Versionen nichts aendert. Ohne `stand=`
   wird der Abschnitt vorausgewaehlt, der heute enthaelt, sonst der letzte.
+
+  **`on=` statt `stand=`.** Der Editor waehlt zuerst einen *netzweiten* Stand
+  (`stop-links-stands.bru`) und uebergibt dessen ersten Tag. Gewaehlt wird der Stand, dessen
+  Zeitraeume diesen Tag enthalten. `stand` und `on` zugleich ergibt 422, ebenso ein Tag
+  ausserhalb aller Staende.
 
   **Endende und beginnende Fahrt liegen oft auf verschiedenen Bahnsteigen.** Deshalb ist der
   Bezug die Haltestelle, nicht der Halt: Netzweit sind 64 von 104 Endstellen einseitig, das sind

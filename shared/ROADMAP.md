@@ -659,7 +659,8 @@ Kursnummer dieser Umlauf trägt.
       — inkl. Vorschlägen in Laufweite (350 m), die ein Mensch bestätigt
 - [x] `openapi.yaml` + Bruno (`stops/consolidated.bru`, `admin/stop-links.bru`, `admin/trip-links-{create,delete}.bru`,
       `admin/stop-groups{,-merge}.bru`)
-- [x] Admin-Ansicht „Anschlüsse" — Haltestelle, Periode, Fahrplantyp, Versionsstand; zwei Spalten
+- [x] Admin-Ansicht „Anschlüsse" — Haltestelle, Periode, Fahrplantyp, Versionsstand (seit 08.11.2026: Stand vor
+      Haltestelle, siehe (4)); zwei Spalten
       endend/beginnend, Paarbildung per Klick, Betriebsfahrt-Knöpfe, Wendezeit, Zähler „noch offen".
       Zur Auswahl stehen nur Endstellen — an reinen Durchfahrts-Halten gibt es nichts zu pflegen. Verknüpfte Fahrten
       stehen **nebeneinander**, auch wenn dadurch Lücken entstehen; der Kurs steht neben dem Liniensignet; beim
@@ -723,6 +724,20 @@ Kursnummer dieser Umlauf trägt.
 - [x] Admin-Ansicht „Kurse" (Ketten je Linie, Filter „nur gerissene") + Übernahme-Dialog in „Versionen"
 - [x] Tests: `CourseCarryoverTest` (13), `CourseOverviewTest` (10) — inkl. folgenloser Vorschau, Idempotenz,
       Linienwechsel-Sperre und Kette über Mitternacht
+
+### (4) Erst der Stand, dann die Haltestelle (08.11.2026)
+- [x] **Netzweite Versionsstände** (KURSE §2 K7): Die Auswahl im Anschlusseditor lautet jetzt Verkehrsmittel,
+      Periode, Fahrplantyp → Versionsstand → Haltestelle. Gefaltet wird über alle Versionen des Verkehrsmittels,
+      nicht nur über die einer Haltestelle; jeder Stand trägt seine offene Zahl, jede Haltestelle die ihre **in
+      diesem Stand**. Vorher war nirgends ablesbar, wann ein Stand fertig ist. Am Realbestand 1–5 Stände je
+      Periode, Typ und Verkehrsmittel
+- [x] `GET /api/v1/admin/stop-links/stands?period=&day_type=&mode=` (`NetworkStandService`); am Board neu `on=`
+      (Datum) statt `stand=` — der erste Tag des netzweiten Stands trifft genau einen Stand der Haltestelle
+- [x] Die Zählregel steht an einer Stelle (`TripLinkValidity::openIn`), damit Stand-Knopf, Chip und Board nicht
+      auseinanderlaufen
+- [x] `openapi.yaml` + Bruno (`admin/stop-links-stands.bru`, `admin/stop-links.bru` um `on`)
+- [x] Tests: `NetworkStandTest` (13), `StopLinkBoardTest` um `on` (3) — inkl. Nachweis, dass die Zahl am Chip
+      der des Boards entspricht
 
 ### Abnahmekriterium
 Ein Admin kann an einer Endstelle die dort endenden mit den dort beginnenden Fahrten verketten — auch über Linien

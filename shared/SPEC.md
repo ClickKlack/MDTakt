@@ -190,7 +190,8 @@ Alle Antworten als JSON. Fehlerformat: `{ "error": { "code": int, "message": str
 | `POST` | `/api/v1/admin/sightings/accept` | Annehmen — Kurs an die ganze Kette, ggf. umnummerieren |
 | `POST` | `/api/v1/admin/sightings/reject` | Ablehnen, mit optionaler Notiz |
 | `GET` | `/api/v1/admin/imports` | Import-Historie & Datenstand fürs Admin-Frontend |
-| `GET` | `/api/v1/admin/stop-links?stop=&period=&day_type=&stand=` | Haltestellen-Editor: endende und beginnende Fahrten samt Entscheidungen (I-14) |
+| `GET` | `/api/v1/admin/stop-links/stands?period=&day_type=&mode=` | Netzweite Versionsstände mit offener Zahl gesamt und je Haltestelle — die erste Auswahl im Editor (KURSE §2 K7) |
+| `GET` | `/api/v1/admin/stop-links?stop_group=&period=&day_type=&stand=\|on=` | Haltestellen-Editor: endende und beginnende Fahrten samt Entscheidungen (I-14); `on` wählt den Stand, der diesen Tag enthält |
 | `POST` | `/api/v1/admin/trip-links` | Anschluss anlegen oder eine Kette bewusst offen lassen (Betriebsfahrt) |
 | `DELETE` | `/api/v1/admin/trip-links/{id}` | Entscheidung wieder lösen |
 | `GET`/`POST` | `/api/v1/admin/courses` | Umläufe eines Strangs / Umlauf anlegen |

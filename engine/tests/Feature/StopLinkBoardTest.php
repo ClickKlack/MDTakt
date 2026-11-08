@@ -688,6 +688,66 @@ final class StopLinkBoardTest extends TestCase
             ->assertJsonPath('error.code', 422);
     }
 
+    /**
+     * `on` ist der Weg, auf dem der gewählte **netzweite** Stand ans Board kommt (KURSE §2 K7):
+     * dessen erster Tag wählt den Stand der Haltestelle, der ihn enthält.
+     */
+    public function test_on_date_picks_the_stand_containing_it(): void
+    {
+        $periode = $this->f->periode();
+
+        $alt = $this->f->version('1', FahrplanTyp::MoFrNormal, 1, $periode);
+        $this->f->gueltigkeit($alt, '2026-08-17', '2026-09-04');
+
+        $neu = $this->f->version('1', FahrplanTyp::MoFrNormal, 2, $periode);
+        $this->f->gueltigkeit($neu, '2026-09-07', '2026-09-18');
+
+        $alteFahrt = $this->f->fahrt($alt, ['Kannenstieg', 'Sudenburg'], ['06:14:00', '06:48:00']);
+        $neueFahrt = $this->f->fahrt($neu, ['Kannenstieg', 'Sudenburg'], ['06:16:00', '06:50:00']);
+
+        $gruppe = $this->haltestelleId('Sudenburg');
+        $url = "/api/v1/admin/stop-links?stop_group={$gruppe}&period={$periode->id}&day_type=mo_fr&on=";
+
+        $mitte = $this->withToken($this->token())->getJson($url.'2026-08-26')->assertOk()->json('data');
+        $spaet = $this->withToken($this->token())->getJson($url.'2026-09-10')->assertOk()->json('data');
+
+        $this->assertSame([$alteFahrt->id], array_column($mitte['ending'], 'id'));
+        $this->assertSame(0, $mitte['stand']['index']);
+        $this->assertSame([$neueFahrt->id], array_column($spaet['ending'], 'id'));
+        $this->assertSame(1, $spaet['stand']['index']);
+    }
+
+    public function test_on_date_outside_all_stands_is_rejected(): void
+    {
+        $periode = $this->f->periode();
+        $version = $this->f->version('1', FahrplanTyp::MoFrNormal, 1, $periode);
+        $this->f->gueltigkeit($version, '2026-08-17', '2026-08-28');
+        $this->f->fahrt($version, ['Kannenstieg', 'Sudenburg'], ['06:14:00', '06:48:00']);
+
+        $gruppe = $this->haltestelleId('Sudenburg');
+
+        // Nach dem letzten Tag der einzigen Version gilt kein Stand mehr.
+        $this->withToken($this->token())
+            ->getJson("/api/v1/admin/stop-links?stop_group={$gruppe}&period={$periode->id}&day_type=mo_fr&on=2026-09-01")
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 422);
+    }
+
+    public function test_stand_and_on_are_mutually_exclusive(): void
+    {
+        $periode = $this->f->periode();
+        $version = $this->f->version('1', FahrplanTyp::MoFrNormal, 1, $periode);
+        $this->f->gueltigkeit($version, '2026-08-17', '2026-08-28');
+        $this->f->fahrt($version, ['Kannenstieg', 'Sudenburg'], ['06:14:00', '06:48:00']);
+
+        $gruppe = $this->haltestelleId('Sudenburg');
+
+        $this->withToken($this->token())
+            ->getJson("/api/v1/admin/stop-links?stop_group={$gruppe}&period={$periode->id}&day_type=mo_fr&stand=0&on=2026-08-17")
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 422);
+    }
+
     public function test_other_day_types_are_not_mixed_in(): void
     {
         $periode = $this->f->periode();

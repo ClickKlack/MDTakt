@@ -1,0 +1,90 @@
+meta {
+  name: Stop Links Stands (netzweite Versionsstaende)
+  type: http
+  seq: 36
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/stop-links/stands?period=4&day_type=mo_fr&mode=tram
+  body: none
+  auth: bearer
+}
+
+params:query {
+  period: 4
+  day_type: mo_fr
+  mode: tram
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}
+
+script:post-response {
+  const staende = res.body.data;
+
+  staende.forEach((s, i) => {
+    if (s.index !== i) {
+      throw new Error("Stand " + i + " traegt Index " + s.index);
+    }
+
+    // Die Gesamtzahl ist die Summe der Haltestellen - sonst passt die Leiste nicht zu den Chips.
+    const summe = s.stop_groups.reduce((n, g) => n + g.open.total, 0);
+    if (summe !== s.open.total) {
+      throw new Error("Stand " + i + ": open.total " + s.open.total + " != Summe " + summe);
+    }
+
+    // Mit mode=tram darf kein Bus mitgezaehlt werden.
+    if (s.open.bus !== undefined) {
+      throw new Error("Stand " + i + " zaehlt Busse trotz mode=tram");
+    }
+  });
+}
+
+docs {
+  # Netzweite Versionsstaende
+
+  Der erste Schritt im Anschlusseditor: erst den Stand waehlen, dann die Haltestelle
+  (KURSE §2 K7, entschieden 08.11.2026). Gefaltet wird ueber alle Linien-Versionen der Periode
+  und des Fahrplantyps, deren Fahrten an einer Haltestelle beginnen oder enden - mit `mode`
+  nur ueber die des Verkehrsmittels.
+
+  Beispiel-Response (gekuerzt, Freigabe Breiter Weg, Mo-Fr, Tram):
+
+  ```json
+  {
+    "data": [
+      { "index": 0, "valid_from": "2026-11-02", "valid_to": "2026-11-02",
+        "ranges": [{ "valid_from": "2026-11-02", "valid_to": "2026-11-02" }],
+        "line_version_ids": [301, 302, 305], "line_count": 3,
+        "open": { "tram": 0, "total": 0 },
+        "stop_groups": [{ "id": 117, "open": { "tram": 0, "total": 0 } }] },
+      { "index": 1, "valid_from": "2026-11-03", "valid_to": "2026-11-27",
+        "ranges": [{ "valid_from": "2026-11-03", "valid_to": "2026-11-27" }],
+        "line_version_ids": [301, 302, 306], "line_count": 3,
+        "open": { "tram": 22, "total": 22 },
+        "stop_groups": [{ "id": 117, "open": { "tram": 14, "total": 14 } },
+                        { "id": 42, "open": { "tram": 8, "total": 8 } }] }
+    ]
+  }
+  ```
+
+  ## Worauf zu achten ist
+
+  **`open.total = 0` heisst: Dieser Stand ist fertig.** Offen ist eine Fahrtseite, an der in
+  diesem Stand kein Anschluss und keine Betriebsfahrt-Marke gilt. Eine Fahrt, die an einer
+  Haltestelle endet und dort beginnt, zaehlt zweimal - wie im Board.
+
+  **Zum Board:** `GET /api/v1/admin/stop-links?stop_group=&period=&day_type=&on=<valid_from>`
+  zeigt den Haltestellen-Stand, der den ersten Tag dieses Stands enthaelt. Der netzweite
+  Stand ist feiner geschnitten, der Tag trifft deshalb genau einen.
+}

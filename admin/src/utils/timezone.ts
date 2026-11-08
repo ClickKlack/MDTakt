@@ -75,6 +75,12 @@ export function formatDate(date: string | null | undefined): string {
   return match ? `${match[3]}.${match[2]}.${match[1]}` : date
 }
 
+/** Der heutige Kalendertag in der lokalen Browser-Zeitzone als „YYYY-MM-DD" — zum Vergleich mit reinen Kalenderdaten. */
+export function todayDate(): string {
+  const jetzt = new Date()
+  return `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}-${String(jetzt.getDate()).padStart(2, '0')}`
+}
+
 /**
  * Feed-Version aus `feed_info.txt` — ein freier Bezeichner. Manchmal ein Label
  * (z. B. „latest-nv-free"), manchmal eine Zeitangabe (z. B. „2026-06-16T03:00").

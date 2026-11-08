@@ -12,14 +12,16 @@ import { fetchStopGroups, type StopGroup } from '../services/stopGroups'
 import {
   createTripLink,
   deleteTripLink,
+  fetchNetworkStands,
   fetchStopLinkBoard,
   setTripLinkThroughRun,
   type AutoLinkParams,
   type AutoLinkResult,
+  type NetworkStand,
   type StopLinkBoard as Board,
   type TripLinkWarning,
 } from '../services/stopLinks'
-import { formatDate } from '../utils/timezone'
+import { formatDate, todayDate } from '../utils/timezone'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,7 +34,14 @@ const suche = ref('')
 const gewaehlteHaltestelle = ref<number | null>(null)
 const gewaehltePeriode = ref<number | null>(null)
 const dayType = ref<FahrplanTyp>('mo_fr')
+/**
+ * Die netzweiten Versionsstände — die Auswahl **vor** der Haltestelle (KURSE §2 K7, 08.11.2026).
+ * Gepflegt wird Stand für Stand; erst so ist ablesbar, wann einer fertig ist.
+ */
+const staende = ref<NetworkStand[]>([])
+/** Index eines netzweiten Stands, nicht des Stands an der Haltestelle. */
 const gewaehlterStand = ref<number | null>(null)
+const stand = computed(() => staende.value.find((st) => st.index === gewaehlterStand.value) ?? null)
 const modeFilter = ref<'tram' | 'bus' | null>(null)
 /**
  * Leer = alle Linien. Bewusst eine Mehrfachauswahl: Ein Linienwechsel 1 → 13 ist manchmal
@@ -76,18 +85,25 @@ const erfolg = ref<string | null>(null)
 /** Nur Haltestellen mit offenen Anschluessen zeigen — die reine Abarbeitungsliste. */
 const nurOffene = ref(false)
 
-/** Offene Fahrten dieser Haltestelle im **gewaehlten Verkehrsmittel**. */
+/** Die offenen Zahlen je Haltestelle im gewaehlten Stand — wer fehlt, kommt dort nicht vor. */
+const offenImStand = computed(
+  () => new Map((stand.value?.stop_groups ?? []).map((g) => [g.id, offeneImStand(g)])),
+)
+
+/** Offene Fahrten dieser Haltestelle im **gewaehlten Stand** und Verkehrsmittel. */
 function offeneAn(halt: StopGroup): number {
-  if (halt.open === null) {
-    return 0
-  }
-  return modeFilter.value === null ? halt.open.total : (halt.open[modeFilter.value] ?? 0)
+  return offenImStand.value.get(halt.id) ?? 0
 }
 
 const gefiltert = computed(() => {
   const begriff = suche.value.trim().toLowerCase()
 
   const liste = haltestellen.value.filter((h) => {
+    // Nur, was im gewaehlten Stand ueberhaupt vorkommt — eine Endstelle, an der hier nichts
+    // beginnt oder endet, hat in diesem Stand nichts zu pflegen.
+    if (!offenImStand.value.has(h.id)) {
+      return false
+    }
     // Das Verkehrsmittel entscheidet mit, welche Haltestellen ueberhaupt in Frage kommen:
     // Wer die Strassenbahn abarbeitet, hat an einer reinen Buslinie nichts zu tun.
     if (modeFilter.value !== null && !h.modes.includes(modeFilter.value)) {
@@ -105,36 +121,25 @@ const gefiltert = computed(() => {
 /** Wie viele Haltestellen der Filter verschweigt — sonst waere die Liste still unvollstaendig. */
 const verborgen = computed(() => {
   const begriff = suche.value.trim().toLowerCase()
-  const imFilter = haltestellen.value.filter((h) => begriff === '' || h.name.toLowerCase().includes(begriff))
+  const imFilter = haltestellen.value.filter(
+    (h) => offenImStand.value.has(h.id) && (begriff === '' || h.name.toLowerCase().includes(begriff)),
+  )
   return imFilter.length - gefiltert.value.length
 })
 
-/** Offene Fahrten eines Versionsstands im gewaehlten Verkehrsmittel. */
-function offeneImStand(stand: { open: { total: number } & Partial<Record<'tram' | 'bus', number>> }): number {
-  return modeFilter.value === null ? stand.open.total : (stand.open[modeFilter.value] ?? 0)
+/** Offene Fahrten eines Stands (oder einer Haltestelle darin) im gewaehlten Verkehrsmittel. */
+function offeneImStand(eintrag: { open: { total: number } & Partial<Record<'tram' | 'bus', number>> }): number {
+  return modeFilter.value === null ? eintrag.open.total : (eintrag.open[modeFilter.value] ?? 0)
 }
 
-/**
- * Offene Fahrten in **anderen** Staenden als dem gezeigten.
- *
- * Das ist die Auskunft, die vorher fehlte: Wer im Hauptstand alles entschieden hat, liest dort
- * „alle Fahrten sind entschieden" — und die Auswahlliste meldet trotzdem noch etwas, weil sie
- * ueber die ganze Periode zaehlt. Ohne diesen Hinweis muesste man jeden Stand einzeln
- * durchklicken, um die Fahrt zu finden.
- */
-const offeneInAnderenStaenden = computed(() => {
-  if (board.value === null) {
-    return []
-  }
-
-  return board.value.stands
-    .filter((st) => st.index !== gewaehlterStand.value && offeneImStand(st) > 0)
-    .map((st) => ({ stand: st, offen: offeneImStand(st) }))
-})
+/** Die gewaehlte Haltestelle kommt im gewaehlten Stand gar nicht vor. */
+const haltestelleNichtImStand = computed(
+  () => gewaehlteHaltestelle.value !== null && stand.value !== null && !offenImStand.value.has(gewaehlteHaltestelle.value),
+)
 
 /**
- * Die offenen Fahrten dieser Haltestelle im gewaehlten Verkehrsmittel — aus dem Board
- * gerechnet und damit **auf den Versionsstand genau**, anders als die Zahl in der Auswahlliste.
+ * Die offenen Fahrten dieser Haltestelle im gewaehlten Verkehrsmittel — aus dem Board gerechnet.
+ * Sie stimmt mit der Zahl am Chip ueberein: Beide zaehlen im gewaehlten Stand.
  *
  * Bewusst ohne den Linienfilter: Die Stufe, die hier zaehlt, ist das Verkehrsmittel. Wer
  * einzelne Linien ausblendet, will den Ausschnitt sehen, nicht den Pflegestand verkleinern.
@@ -182,8 +187,8 @@ onMounted(async () => {
     dayType.value = ((route.query.day_type as FahrplanTyp) ?? 'mo_fr') as FahrplanTyp
     gewaehlterStand.value = route.query.stand === undefined ? null : Number(route.query.stand)
 
-    // Erst jetzt: Die Arbeitslast je Haltestelle haengt an Periode und Fahrplantyp.
-    await ladeHaltestellen()
+    // Erst jetzt: Haltestellen und Stände hängen an Periode und Fahrplantyp.
+    await Promise.all([ladeHaltestellen(), ladeStaende()])
 
     if (gewaehlteHaltestelle.value !== null) {
       await ladeBoard()
@@ -205,9 +210,50 @@ async function ladeHaltestellen(): Promise<void> {
   haltestellen.value = await fetchStopGroups(null, true, gewaehltePeriode.value, dayType.value)
 }
 
+/**
+ * Die netzweiten Stände samt offener Zahlen. Ein gewählter Stand bleibt, solange es ihn gibt;
+ * sonst wird vorausgewählt: der Stand, der heute enthält — sonst der erste noch offene, sonst
+ * der letzte.
+ */
+async function ladeStaende(): Promise<void> {
+  if (gewaehltePeriode.value === null) {
+    staende.value = []
+    gewaehlterStand.value = null
+    return
+  }
+
+  staende.value = await fetchNetworkStands(gewaehltePeriode.value, dayType.value, modeFilter.value)
+
+  if (staende.value.some((st) => st.index === gewaehlterStand.value)) {
+    return
+  }
+
+  const heute = todayDate()
+  const vorauswahl =
+    staende.value.find((st) => st.ranges.some((r) => r.valid_from <= heute && heute <= r.valid_to)) ??
+    staende.value.find((st) => offeneImStand(st) > 0) ??
+    staende.value[staende.value.length - 1]
+
+  gewaehlterStand.value = vorauswahl?.index ?? null
+}
+
+/**
+ * Nach einer Entscheidung: Board und Stände zugleich, damit Chip- und Stand-Zahl mitlaufen.
+ * Eine Kursnummer ändert an den Zahlen nichts — dort genügt das Board.
+ */
+async function ladeNachEntscheidung(): Promise<void> {
+  await Promise.all([ladeBoard(), ladeStaende()])
+}
+
 async function ladeBoard(): Promise<void> {
-  if (gewaehlteHaltestelle.value === null || gewaehltePeriode.value === null) {
+  if (
+    gewaehlteHaltestelle.value === null ||
+    gewaehltePeriode.value === null ||
+    stand.value === null ||
+    haltestelleNichtImStand.value
+  ) {
     board.value = null
+    spiegelUrl()
     return
   }
 
@@ -219,9 +265,10 @@ async function ladeBoard(): Promise<void> {
       gewaehlteHaltestelle.value,
       gewaehltePeriode.value,
       dayType.value,
-      gewaehlterStand.value,
+      // Der netzweite Stand ist feiner geschnitten als der der Haltestelle: Sein erster Tag
+      // trifft dort genau einen.
+      stand.value.ranges[0].valid_from,
     )
-    gewaehlterStand.value = board.value.stand?.index ?? null
     auswahl.value = null
     spiegelUrl()
   } catch (e: unknown) {
@@ -254,10 +301,8 @@ async function waehleHaltestelle(id: number): Promise<void> {
   // Ein anderer Halt hat andere Linien — ein mitgeschleppter Linienfilter zeigte dort nichts.
   lineFilter.value = []
   startingLineFilter.value = null
-  startingLineFilter.value = null
   leereBereich()
-  // Eine andere Haltestelle hat eigene Versionsstände — der alte Index sagt dort nichts.
-  gewaehlterStand.value = null
+  // Der Stand bleibt: Er ist netzweit gewaehlt, nicht je Haltestelle.
   await ladeBoard()
 }
 
@@ -291,7 +336,7 @@ async function verknuepfe(fromTripId: number, toTripId: number): Promise<void> {
         'zu einem zusammengeführt.'
     }
 
-    await ladeBoard()
+    await ladeNachEntscheidung()
   } catch (e: unknown) {
     error.value = meldung(e, 'Der Anschluss konnte nicht angelegt werden.')
   } finally {
@@ -319,7 +364,7 @@ async function markiere(tripId: number, kind: 'start' | 'end'): Promise<void> {
       erfolg.value = `Betriebshof ${ergebnis.depot.name} aus der Haltestelle übernommen.`
     }
 
-    await ladeBoard()
+    await ladeNachEntscheidung()
   } catch (e: unknown) {
     error.value = meldung(e, 'Die Entscheidung konnte nicht gespeichert werden.')
   } finally {
@@ -382,7 +427,7 @@ async function loese(linkId: number): Promise<void> {
 
   try {
     await deleteTripLink(linkId)
-    await ladeBoard()
+    await ladeNachEntscheidung()
   } catch (e: unknown) {
     error.value = meldung(e, 'Die Entscheidung konnte nicht gelöst werden.')
   } finally {
@@ -526,7 +571,8 @@ const autoParams = computed<AutoLinkParams | null>(() => {
     stop_group: gewaehlteHaltestelle.value,
     period: gewaehltePeriode.value,
     day_type: dayType.value,
-    stand: gewaehlterStand.value,
+    // Der Stand **der Haltestelle**, wie ihn das Board gewaehlt hat — der Mengen-Lauf kennt nur den.
+    stand: board.value?.stand?.index ?? null,
     from_trip_id: bereichVon.value,
     to_trip_id: bereichBis.value,
     lines: lineFilter.value,
@@ -568,10 +614,10 @@ async function autoFertig(ergebnis: AutoLinkResult): Promise<void> {
   }
 
   leereBereich()
-  await ladeBoard()
+  await ladeNachEntscheidung()
 }
 
-watch([gewaehltePeriode, dayType], () => {
+watch([gewaehltePeriode, dayType], async () => {
   if (loading.value) {
     return
   }
@@ -580,24 +626,30 @@ watch([gewaehltePeriode, dayType], () => {
   lineFilter.value = []
   startingLineFilter.value = null
   leereBereich()
-  // Auch die Arbeitslast je Haltestelle haengt daran — sonst stuende ueber der Liste ein
-  // Fahrplantyp und darin die offenen Fahrten eines anderen.
-  void ladeHaltestellen()
-  void ladeBoard()
+  await Promise.all([ladeHaltestellen(), ladeStaende()])
+  await ladeBoard()
 })
 
 // Ein anderes Verkehrsmittel zeigt einen anderen Ausschnitt — eine Markierung darin waere
-// Zufall, und ein mitgeschleppter Linienfilter zeigte dort nichts.
-watch(modeFilter, () => {
+// Zufall, und ein mitgeschleppter Linienfilter zeigte dort nichts. Es faltet auch die Stände
+// mit: Ein Versionswechsel einer Buslinie zerschneidet den Tram-Stand nicht.
+watch(modeFilter, async () => {
   lineFilter.value = []
   startingLineFilter.value = null
   leereBereich()
+  if (loading.value) {
+    return
+  }
+  gewaehlterStand.value = null
+  await ladeStaende()
+  await ladeBoard()
 })
 
 watch(gewaehlterStand, (neu, alt) => {
-  if (loading.value || loadingBoard.value || neu === alt) {
+  if (loading.value || neu === alt || alt === null) {
     return
   }
+  leereBereich()
   void ladeBoard()
 })
 </script>
@@ -637,7 +689,7 @@ watch(gewaehlterStand, (neu, alt) => {
           </li>
         </ul>
 
-        <!-- Auswahl: Haltestelle, Periode, Fahrplantyp, Versionsstand -->
+        <!-- Auswahl: Verkehrsmittel, Periode, Fahrplantyp → Versionsstand → Haltestelle -->
         <div class="mt-6 rounded-lg bg-white p-4 shadow-sm">
           <!-- Alles, was die Liste darunter bestimmt, steht ueber ihr: Verkehrsmittel,
                Periode und Fahrplantyp entscheiden, welche Haltestellen ueberhaupt in Frage
@@ -696,7 +748,55 @@ watch(gewaehlterStand, (neu, alt) => {
             </div>
           </div>
 
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <!-- Der Stand steht vor der Haltestelle (KURSE §2 K7, 08.11.2026): Gepflegt wird Stand
+               für Stand, und nur so ist ablesbar, wann einer fertig ist. -->
+          <div class="mt-4">
+            <label class="block text-xs font-medium uppercase tracking-wide text-slate-500">Versionsstand</label>
+            <p v-if="staende.length === 0" class="mt-1 text-sm text-slate-500">
+              In dieser Periode und diesem Fahrplantyp beginnt oder endet keine Fahrt{{
+                modeFilter === null ? '' : modeFilter === 'tram' ? ' der Tram' : ' eines Busses'
+              }}.
+            </p>
+            <template v-else>
+              <p class="mt-1 max-w-3xl text-xs text-slate-500">
+                Ein Stand ist ein Zeitraum, in dem keine Linie{{
+                  modeFilter === null ? '' : modeFilter === 'tram' ? ' der Tram' : ' des Busses'
+                }}
+                ihren Fahrplan ändert. Anschlüsse gelten je Stand. Ein Stand kann mehrfach gelten: Nachtlinien fahren
+                montags anders als Di–Fr, weil die Nacht von Sonntag auf Montag eine Sonntagnacht ist.
+              </p>
+              <div class="mt-1.5 flex flex-wrap gap-2">
+                <button
+                  v-for="st in staende"
+                  :key="st.index"
+                  type="button"
+                  class="rounded-md border px-3 py-1.5 text-sm transition"
+                  :class="
+                    gewaehlterStand === st.index
+                      ? 'border-slate-800 bg-white font-medium text-slate-900 ring-1 ring-slate-800'
+                      : offeneImStand(st) > 0
+                        ? 'border-slate-200 text-slate-700 hover:border-slate-400'
+                        : 'border-emerald-200 bg-emerald-50/60 text-slate-600 hover:border-emerald-400'
+                  "
+                  @click="gewaehlterStand = st.index"
+                >
+                  {{ formatDate(st.valid_from) }} – {{ formatDate(st.valid_to) }}
+                  <span v-if="st.ranges.length > 1" class="ml-1 text-xs text-slate-400">
+                    {{ st.ranges.length }} Zeiträume
+                  </span>
+                  <span
+                    v-if="offeneImStand(st) > 0"
+                    class="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900"
+                  >
+                    {{ offeneImStand(st) }} offen
+                  </span>
+                  <span v-else class="ml-1 text-xs font-semibold text-emerald-700">fertig ✓</span>
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <div v-if="stand" class="mt-4 flex flex-wrap items-center justify-between gap-3">
             <label class="block text-xs font-medium uppercase tracking-wide text-slate-500">Haltestelle</label>
             <label class="flex items-center gap-2 text-sm text-slate-700">
               <input v-model="nurOffene" type="checkbox" />
@@ -704,15 +804,16 @@ watch(gewaehlterStand, (neu, alt) => {
             </label>
           </div>
           <input
+            v-if="stand"
             v-model="suche"
             type="search"
             placeholder="Haltestelle suchen …"
             class="mt-1 w-full max-w-sm rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-slate-800 focus:outline-none"
           />
 
-          <div class="mt-2 flex flex-wrap gap-1.5">
+          <div v-if="stand" class="mt-2 flex flex-wrap gap-1.5">
             <!-- Was noch offen ist, tritt hervor; was erledigt ist, tritt zurueck. Die Zahl
-                 zaehlt ueber die ganze Periode, nicht je Versionsstand — siehe unten. -->
+                 zaehlt im gewaehlten Versionsstand. -->
             <button
               v-for="halt in gefiltert"
               :key="halt.id"
@@ -732,7 +833,7 @@ watch(gewaehlterStand, (neu, alt) => {
                 v-if="offeneAn(halt) > 0"
                 class="ml-1 text-xs font-semibold"
                 :class="gewaehlteHaltestelle === halt.id ? 'opacity-80' : 'text-amber-800'"
-                title="Noch offene Fahrten in dieser Periode"
+                title="Noch offene Fahrten in diesem Versionsstand"
               >
                 {{ offeneAn(halt) }}
               </span>
@@ -741,7 +842,7 @@ watch(gewaehlterStand, (neu, alt) => {
             </button>
             <span v-if="gefiltert.length === 0" class="text-sm text-slate-500">
               <template v-if="nurOffene">
-                Hier ist nichts mehr offen{{ modeFilter === null ? '' : modeFilter === 'tram' ? ' bei der Tram' : ' beim Bus' }} —
+                In diesem Stand ist nichts mehr offen{{ modeFilter === null ? '' : modeFilter === 'tram' ? ' bei der Tram' : ' beim Bus' }} —
                 nimm den Haken heraus, um die erledigten Haltestellen wieder zu sehen.
               </template>
               <template v-else>
@@ -753,55 +854,22 @@ watch(gewaehlterStand, (neu, alt) => {
 
           <p v-if="verborgen > 0" class="mt-2 text-xs text-slate-500">
             {{ verborgen }} weitere {{ verborgen === 1 ? 'Haltestelle ist' : 'Haltestellen sind' }} durch den Filter
-            ausgeblendet. Die Zahl neben dem Namen zählt über die ganze Periode — im Editor kann sie kleiner sein,
-            wenn dort ein Versionsstand gewählt ist, der nur einen Teil davon abdeckt.
+            ausgeblendet.
           </p>
 
-          <!-- Versionsstände: nur nötig, wenn die beteiligten Linien in dieser Periode
-               überhaupt mehr als einen Fahrplanstand hatten. -->
-          <div v-if="board && board.stands.length > 1" class="mt-4">
-            <label class="block text-xs font-medium uppercase tracking-wide text-slate-500">Versionsstand</label>
-            <p class="mt-1 max-w-2xl text-xs text-slate-500">
-              An dieser Haltestelle hat sich der Fahrplan innerhalb der Periode geändert. Anschlüsse gelten je Stand —
-              ein Stand ist der Zeitraum, in dem alle beteiligten Linien denselben Fahrplan fahren. Ein Stand kann
-              mehrfach gelten: Nachtlinien fahren montags anders als Di–Fr, weil die Nacht von Sonntag auf Montag eine
-              Sonntagnacht ist.
-            </p>
-            <div class="mt-1.5 flex flex-wrap gap-2">
-              <button
-                v-for="stand in board.stands"
-                :key="stand.index"
-                type="button"
-                class="rounded-md border px-3 py-1.5 text-sm transition"
-                :class="
-                  gewaehlterStand === stand.index
-                    ? 'border-slate-800 bg-white font-medium text-slate-900'
-                    : 'border-slate-200 text-slate-600 hover:border-slate-400'
-                "
-                @click="gewaehlterStand = stand.index"
-              >
-                {{ formatDate(stand.valid_from) }} – {{ formatDate(stand.valid_to) }}
-                <span class="ml-1 text-xs text-slate-400">
-                {{ stand.line_count }} {{ stand.line_count === 1 ? 'Linie' : 'Linien' }}<template
-                  v-if="stand.ranges.length > 1"
-                  >, {{ stand.ranges.length }} Zeiträume</template
-                >
-              </span>
-                <!-- Je Stand, nicht nur fuer den gezeigten: Ein Eintagsstand einer Nachtlinie
-                     ist sonst nicht zu finden, ohne jeden einzeln durchzuklicken. -->
-                <span
-                  v-if="offeneImStand(stand) > 0"
-                  class="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900"
-                >
-                  {{ offeneImStand(stand) }} offen
-                </span>
-                <span v-else class="ml-1 text-xs text-emerald-600">fertig</span>
-              </button>
-            </div>
-          </div>
         </div>
 
-        <p v-if="gewaehlteHaltestelle === null" class="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p v-if="stand === null" class="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Wähle zuerst einen Versionsstand.
+        </p>
+
+        <p v-else-if="haltestelleNichtImStand" class="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          An der gewählten Haltestelle beginnt oder endet in diesem Versionsstand keine Fahrt{{
+            modeFilter === null ? '' : modeFilter === 'tram' ? ' der Tram' : ' eines Busses'
+          }}. Wähle eine andere Haltestelle oder einen anderen Stand.
+        </p>
+
+        <p v-else-if="gewaehlteHaltestelle === null" class="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Wähle eine Haltestelle, um die dort endenden und beginnenden Fahrten zu sehen. Gezeigt werden nur
           Endstellen — an reinen Durchfahrts-Halten gibt es keine Umläufe zu pflegen.
           <template v-if="einseitige > 0">
@@ -829,6 +897,14 @@ watch(gewaehlterStand, (neu, alt) => {
               <p v-if="board.stop_group.stops.length > 1" class="text-xs text-slate-500">
                 {{ board.stop_group.stops.map((h) => h.name).join(' · ') }}
               </p>
+              <!-- Der Stand der Haltestelle kann weiter reichen als der netzweite: Hier wechselt
+                   womoeglich keine der beteiligten Linien, wo es anderswo im Netz eine tut. -->
+              <p v-if="board.stand" class="text-xs text-slate-500">
+                Fahrplan hier gültig
+                <template v-for="(r, i) in board.stand.ranges" :key="r.valid_from">
+                  <template v-if="i > 0">, </template>{{ formatDate(r.valid_from) }} – {{ formatDate(r.valid_to) }}
+                </template>
+              </p>
             </div>
             <!-- Die grosse Zahl folgt dem Verkehrsmittel: Wer die Strassenbahn abarbeitet,
                  soll seinen Fortschritt sehen. Die ganze Haltestelle steht klein dahinter —
@@ -847,28 +923,6 @@ watch(gewaehlterStand, (neu, alt) => {
               </span>
             </p>
           </div>
-
-          <!-- Der Widerspruch, den die Auswahlliste sonst unerklaert liesse: Sie zaehlt ueber
-               die ganze Periode, das Board ueber den gewaehlten Stand. -->
-          <p
-            v-if="offeneImMittel === 0 && offeneInAnderenStaenden.length"
-            class="mt-2 rounded-md bg-amber-50 px-4 py-2 text-sm text-amber-900"
-          >
-            In diesem Versionsstand ist nichts mehr offen, in
-            <template v-for="(eintrag, i) in offeneInAnderenStaenden" :key="eintrag.stand.index">
-              <template v-if="i > 0">{{ i === offeneInAnderenStaenden.length - 1 ? ' und ' : ', ' }}</template>
-              <button
-                type="button"
-                class="font-medium underline underline-offset-2 hover:text-amber-950"
-                @click="gewaehlterStand = eintrag.stand.index"
-              >
-                {{ formatDate(eintrag.stand.valid_from) }}–{{ formatDate(eintrag.stand.valid_to) }}
-              </button>
-              ({{ eintrag.offen }})
-            </template>
-            aber schon. Nachtlinien tragen im Mo-Fr-Strang oft Eintagsversionen — daraus wird ein
-            eigener Stand, der leicht übersehen wird.
-          </p>
 
           <p
             v-if="board.ending.length === 0 && board.starting.length === 0"

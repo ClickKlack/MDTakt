@@ -30,7 +30,10 @@ final class StopLinkBoardRequest extends ApiFormRequest
             'stop_group' => ['required', 'integer', 'exists:stop_groups,id'],
             'period' => ['required', 'integer', 'exists:schedule_periods,id'],
             'day_type' => ['required', Rule::enum(FahrplanTyp::class)],
-            'stand' => ['nullable', 'integer', 'min:0'],
+            'stand' => ['nullable', 'integer', 'min:0', 'prohibits:on'],
+            // Der erste Tag des gewählten netzweiten Stands (KURSE §2 K7): Er trifft genau
+            // einen Stand dieser Haltestelle.
+            'on' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 
@@ -54,5 +57,13 @@ final class StopLinkBoardRequest extends ApiFormRequest
         $wert = $this->query('stand');
 
         return $wert === null || $wert === '' ? null : (int) $wert;
+    }
+
+    /** Reines Kalenderdatum `Y-m-d`, ohne Zeitzone — wie die Zeiträume der Stände. */
+    public function on(): ?string
+    {
+        $wert = $this->query('on');
+
+        return is_string($wert) && $wert !== '' ? $wert : null;
     }
 }

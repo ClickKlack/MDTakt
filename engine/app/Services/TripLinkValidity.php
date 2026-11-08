@@ -111,6 +111,42 @@ final class TripLinkValidity
     }
 
     /**
+     * Ist eine Fahrtseite in diesem Zeitraum noch offen — gilt also keine der Zeilen, die an
+     * dieser Seite hängen, an einem seiner Tage?
+     *
+     * Die eine Regel hinter allen Zählungen je Versionsstand: am Board je Haltestelle und in
+     * der netzweiten Stand-Leiste ({@see NetworkStandService}). Stünde sie zweimal da, liefen
+     * die Zahl am Stand-Knopf und die im Board früher oder später auseinander.
+     *
+     * @param  array<int, array{0: int|null, 1: int|null}>  $kanten  [from_trip_id, to_trip_id] je Zeile
+     * @param  array<int, DayRange>  $zeitraum
+     */
+    public function openIn(array $kanten, array $zeitraum): bool
+    {
+        foreach ($kanten as $kante) {
+            if ($this->appliesIn($kante[0], $kante[1], $zeitraum)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Merkt sich die Version bereits geladener Fahrten, damit {@see forTrip()} nicht je Fahrt
+     * einzeln nachfragt. Netzweit hängen an einigen tausend Fahrten Anschlüsse — einzeln
+     * abgefragt wäre das eine Abfrage je Partner.
+     *
+     * @param  array<int, int>  $versionJeFahrt  consolidated_trip_id => line_version_id
+     */
+    public function rememberVersions(array $versionJeFahrt): void
+    {
+        foreach ($versionJeFahrt as $fahrt => $version) {
+            $this->versionJeFahrt[$fahrt] = $version;
+        }
+    }
+
+    /**
      * Die Tage einer Fahrt — die ihrer Linien-Version.
      *
      * @return array<int, DayRange>|null `null`, wenn die Fahrt unbekannt ist

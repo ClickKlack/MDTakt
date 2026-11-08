@@ -35,6 +35,30 @@ export interface StopLinkStand {
   open: { total: number } & Partial<Record<'tram' | 'bus', number>>
 }
 
+/**
+ * Ein **netzweiter Versionsstand** — die erste Auswahl im Editor (KURSE §2 K7, „Stand vor
+ * Haltestelle", 08.11.2026). Gefaltet über alle Versionen der Periode, des Fahrplantyps und des
+ * Verkehrsmittels. Gepflegt wird Stand für Stand; `open.total === 0` heißt: dieser Stand ist fertig.
+ */
+export interface NetworkStand extends StopLinkStand {
+  /**
+   * Die Haltestellen, die in diesem Stand vorkommen, mit ihrer offenen Zahl **in diesem Stand**.
+   * Eine mit 0 ist fertig; eine, die fehlt, kommt hier nicht vor.
+   */
+  stop_groups: { id: number; open: { total: number } & Partial<Record<'tram' | 'bus', number>> }[]
+}
+
+export async function fetchNetworkStands(
+  periodId: number,
+  dayType: FahrplanTyp,
+  mode: 'tram' | 'bus' | null,
+): Promise<NetworkStand[]> {
+  const { data } = await api.get('/api/v1/admin/stop-links/stands', {
+    params: { period: periodId, day_type: dayType, mode: mode ?? undefined },
+  })
+  return data.data
+}
+
 export type TripLinkKind = 'link' | 'start' | 'end'
 
 /**
@@ -144,14 +168,18 @@ export interface TripLinkInput {
   through_run?: boolean
 }
 
+/**
+ * Das Board einer Haltestelle. `on` ist der erste Tag des gewählten netzweiten Stands: Er wählt
+ * den Stand der Haltestelle, der ihn enthält.
+ */
 export async function fetchStopLinkBoard(
   stopGroupId: number,
   periodId: number,
   dayType: FahrplanTyp,
-  stand?: number | null,
+  on: string,
 ): Promise<StopLinkBoard> {
   const { data } = await api.get('/api/v1/admin/stop-links', {
-    params: { stop_group: stopGroupId, period: periodId, day_type: dayType, stand: stand ?? undefined },
+    params: { stop_group: stopGroupId, period: periodId, day_type: dayType, on },
   })
   return data.data
 }

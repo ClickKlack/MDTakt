@@ -36,13 +36,15 @@ final class StopLinkBoardService
     /**
      * @return array<string, mixed>
      */
-    public function board(StopGroup $gruppe, SchedulePeriod $period, FahrplanTyp $typ, ?int $standIndex = null): array
+    public function board(StopGroup $gruppe, SchedulePeriod $period, FahrplanTyp $typ, ?int $standIndex = null, ?string $on = null): array
     {
         $stopIds = $this->groups->stopIdsOf($gruppe);
 
         $staende = $this->stands->foldFor($this->versionsTouching($stopIds, $period, $typ), $typ);
         $this->attachOpenCounts($staende, $stopIds);
-        $stand = $this->stands->pick($staende, $standIndex);
+        $stand = $on !== null
+            ? $this->stands->pickOn($staende, $on)
+            : $this->stands->pick($staende, $standIndex);
 
         $aktiveVersionen = $stand === null ? [] : $stand['line_version_ids'];
 
@@ -179,16 +181,7 @@ final class StopLinkBoardService
 
                 // Offen heisst: an dieser Seite gilt in diesem Stand keine Entscheidung. Ein
                 // Anschluss, der nur in einem anderen Stand traegt, zaehlt hier nicht.
-                $entschieden = false;
-
-                foreach ($kanten[$fahrt['seite']][$fahrt['id']] ?? [] as $kante) {
-                    if ($this->validity->appliesIn($kante[0], $kante[1], $zeitraum)) {
-                        $entschieden = true;
-                        break;
-                    }
-                }
-
-                if ($entschieden) {
+                if (! $this->validity->openIn($kanten[$fahrt['seite']][$fahrt['id']] ?? [], $zeitraum)) {
                     continue;
                 }
 

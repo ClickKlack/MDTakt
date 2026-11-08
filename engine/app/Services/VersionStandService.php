@@ -238,6 +238,29 @@ final class VersionStandService
     }
 
     /**
+     * Der Stand, dessen Zeiträume diesen Tag enthalten — `null`, wenn keiner das tut.
+     *
+     * So kommt der im Editor gewählte **netzweite** Stand ({@see NetworkStandService}) an der
+     * einzelnen Haltestelle an: Der netzweite ist feiner geschnitten, sein erster Tag trifft
+     * deshalb genau einen Stand der Haltestelle.
+     *
+     * @param  array<int, array<string, mixed>>  $staende
+     * @return array<string, mixed>|null
+     */
+    public function pickOn(array $staende, string $tag): ?array
+    {
+        foreach ($staende as $stand) {
+            foreach ($stand['ranges'] as $zeitraum) {
+                if ($zeitraum['valid_from'] <= $tag && $tag <= $zeitraum['valid_to']) {
+                    return $stand;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Ohne Vorgabe der Abschnitt, der heute enthält — sonst der letzte. Der Pflegende soll
      * beim Öffnen den Stand sehen, an dem er gerade arbeitet.
      *

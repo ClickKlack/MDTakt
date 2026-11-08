@@ -1708,6 +1708,53 @@ components:
             bus: { type: integer }
             total: { type: integer }
 
+    NetworkStand:
+      description: >
+        Ein **netzweiter Versionsstand**: ein Zeitabschnitt, in dem sich an keiner Linien-Version
+        der Periode, des Fahrplantyps und des Verkehrsmittels etwas ändert (KURSE §2, K7 —
+        „Stand vor Haltestelle", entschieden 08.11.2026). Dieselbe Faltung wie `StopLinkStand`,
+        nur über alle Versionen statt über die einer Haltestelle.
+
+
+        **Warum netzweit:** Gepflegt wird Stand für Stand. Mit Ständen je Haltestelle war nirgends
+        ablesbar, wann ein Stand fertig ist. Je Periode, Typ und Verkehrsmittel entstehen am
+        Realbestand 1 bis 5 Stände.
+
+
+        Ein netzweiter Stand ist mindestens so fein geschnitten wie der Stand jeder einzelnen
+        Haltestelle. Sein erster Tag benennt deshalb eindeutig den Haltestellen-Stand, den das
+        Board über `on=` zeigt.
+      allOf:
+        - $ref: '#/components/schemas/StopLinkStand'
+        - type: object
+          required: [open, stop_groups]
+          properties:
+            stop_groups:
+              type: array
+              description: >
+                Die Haltestellen, an denen in diesem Stand Fahrten des Verkehrsmittels beginnen
+                oder enden, mit ihrer offenen Zahl **in diesem Stand**. Eine Haltestelle mit
+                `open.total = 0` ist hier fertig; eine, die fehlt, kommt in diesem Stand nicht vor.
+              items:
+                type: object
+                required: [id, open]
+                properties:
+                  id: { type: integer, description: '`stop_groups.id`' }
+                  open:
+                    type: object
+                    properties:
+                      tram: { type: integer }
+                      bus: { type: integer }
+                      total: { type: integer }
+
+    NetworkStandResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/NetworkStand' }
+
     CourseTerminal:
       type: object
       required: [marked, depot]
@@ -3911,8 +3958,20 @@ paths:
         - name: stand
           in: query
           required: false
-          description: Index eines Versionsstands aus `stands[]`. Ohne Angabe wird vorausgewählt.
+          description: >
+            Index eines Versionsstands aus `stands[]`. Ohne Angabe (und ohne `on`) wird
+            vorausgewählt. Nicht zusammen mit `on`.
           schema: { type: integer, minimum: 0 }
+        - name: on
+          in: query
+          required: false
+          description: >
+            Wählt den Stand, dessen Zeiträume diesen Tag enthalten. So übergibt der Editor den
+            gewählten **netzweiten** Stand (`GET /api/v1/admin/stop-links/stands`, dessen erster
+            Tag): Der netzweite Stand ist feiner geschnitten als der der Haltestelle, der Tag
+            trifft deshalb genau einen. Nicht zusammen mit `stand`; ein Tag außerhalb aller
+            Stände ergibt 422.
+          schema: { type: string, format: date }
       responses:
         '200':
           description: Endende und beginnende Fahrten samt Entscheidungen
@@ -3925,7 +3984,57 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422':
-          description: Unbekannte Haltestelle, unbekannte Periode, unbekannter Fahrplantyp oder Stand außerhalb des Bereichs
+          description: Unbekannte Haltestelle, unbekannte Periode, unbekannter Fahrplantyp, Stand außerhalb des Bereichs, `on` in keinem Stand oder `stand` und `on` zugleich
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/admin/stop-links/stands:
+    get:
+      operationId: getNetworkStands
+      summary: Netzweite Versionsstände mit offener Zahl je Haltestelle
+      description: >
+        Der erste Schritt im Anschlusseditor: Erst wird der Stand gewählt, dann die Haltestelle
+        (KURSE §2, K7 — entschieden 08.11.2026). Gefaltet wird über alle Linien-Versionen der
+        Periode und des Fahrplantyps, deren Fahrten an einer Haltestelle beginnen oder enden —
+        mit `mode` nur über die des Verkehrsmittels.
+
+
+        **Offen** heißt wie im Board: An dieser Seite der Fahrt gilt in diesem Stand kein
+        Anschluss und keine Betriebsfahrt-Marke. Eine Fahrt, die an einer Haltestelle endet und
+        dort beginnt, zählt zweimal. Da sich in einem netzweiten Stand keine beteiligte Version
+        ändert, gilt ein Anschluss dort entweder durchgehend oder gar nicht — die Zahl je
+        Haltestelle stimmt mit der des Boards (`on=` erster Tag) überein.
+      tags: [Admin]
+      security: [{ AdminToken: [] }]
+      parameters:
+        - name: period
+          in: query
+          required: true
+          description: '`schedule_periods.id`'
+          schema: { type: integer }
+        - name: day_type
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/FahrplanTyp' }
+        - name: mode
+          in: query
+          required: false
+          description: Nur dieses Verkehrsmittel falten und zählen. Ohne Angabe alle.
+          schema: { type: string, enum: [tram, bus] }
+      responses:
+        '200':
+          description: Die Stände chronologisch, je mit offener Zahl gesamt und je Haltestelle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkStandResponse' }
+        '401':
+          description: Nicht authentifiziert
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Unbekannte Periode, unbekannter Fahrplantyp oder unbekanntes Verkehrsmittel
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

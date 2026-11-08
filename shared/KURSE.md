@@ -129,7 +129,8 @@ benennt keinen eindeutigen Fahrplan.
 **Lösung: der Versionsstand.** Der Perioden-Zeitraum wird an allen Intervallgrenzen der beteiligten
 Versionen zerschnitten; aufeinanderfolgende Abschnitte mit identischer Versionsmenge werden wieder
 verschmolzen. Übrig bleiben die Abschnitte, in denen sich am beteiligten Fahrplan nichts ändert.
-Der Editor bietet sie als dritten Selektor an, beschriftet mit ihrem Datumsbereich.
+Der Editor bietet sie als dritten Selektor an, beschriftet mit ihrem Datumsbereich. (Seit
+08.11.2026 netzweit und **vor** der Haltestelle — siehe K7, „Aufgehoben am 08.11.2026".)
 
 ### K6 — Die Haltestelle ist eine eigene Ebene über dem Halt
 
@@ -231,6 +232,34 @@ entschieden, die Liste meldete trotzdem eine offene Fahrt — eine N1 um 02:15, 
 genau diesen einen Tag umfasst, und ohne die Zahl am Stand-Knopf wäre sie nur durch Durchklicken
 aller Stände zu finden gewesen. Ist der gezeigte Stand fertig und ein anderer nicht, sagt der
 Editor das ausdrücklich und verlinkt dorthin.
+
+**Aufgehoben am 08.11.2026 — erst der Stand, dann die Haltestelle.** Die beiden Absätze oben
+beschreiben die Fassung, in der der Stand je Haltestelle gefaltet wurde und erst im Board
+erschien. In der Praxis wird aber Stand für Stand gepflegt, und dabei war nirgends ablesbar,
+wann ein Stand fertig ist: Die Liste zählte über die Periode, die Stände gab es nur je
+Haltestelle. Seither faltet die Engine die Stände **netzweit** — über alle Versionen der
+Periode, des Fahrplantyps und des Verkehrsmittels (`GET /api/v1/admin/stop-links/stands`). Die
+Reihenfolge lautet Verkehrsmittel, Periode, Fahrplantyp → **Versionsstand** → Haltestelle:
+
+- Jeder Stand trägt seine offene Zahl; bei 0 steht „fertig".
+- Die Zahl je Haltestelle zählt **in diesem Stand**, nicht mehr über die Periode. Eine
+  Haltestelle, an der im Stand nichts beginnt oder endet, erscheint nicht.
+- Das Board zeigt den Stand der Haltestelle, der den ersten Tag des netzweiten Stands enthält
+  (`on=`). Der netzweite Stand ist mindestens so fein geschnitten wie jeder Stand einer
+  Haltestelle, der Tag trifft deshalb genau einen.
+
+Die Sorge von oben — den Stand für alle Endstellen zu rechnen — trägt nicht: Gefaltet wird
+einmal netzweit, nicht je Haltestelle, und am Realbestand ergeben sich je Periode, Typ und
+Verkehrsmittel nur **1 bis 5** Stände. Das Verkehrsmittel faltet mit: Ein Versionswechsel einer
+Buslinie soll den Tram-Stand nicht zerschneiden.
+
+Die Zahlen stimmen zwischen Leiste, Chip und Board überein, weil ein Anschluss nur an den Tagen
+seiner beiden Versionen gilt ({@see TripLinkValidity::forLink}): Innerhalb eines netzweiten
+Stands ändert sich keine beteiligte Version, ein Anschluss trägt dort also durchgehend oder
+gar nicht. Die Zählregel steht an einer Stelle (`TripLinkValidity::openIn`).
+
+Der Eintagsstand vom Betriebshof Nord bleibt dabei sichtbar — jetzt als eigener Knopf in der
+Leiste, statt erst nach dem Öffnen der Haltestelle.
 
 Eintagsstände dieser Art sind kein Ausnahmefall, sondern die Folge des offenen Punktes
 „Nachtverkehr folgt eigenem Rhythmus" (ROADMAP): Die Nacht eines Betriebstags folgt nicht seinem

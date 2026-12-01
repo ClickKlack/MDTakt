@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import { fetchLineVersions, type LineVersions } from '../services/scheduleVersions'
@@ -34,6 +34,8 @@ async function load(): Promise<void> {
 
 function select(typ: string | null): void {
   dayType.value = typ
+  // Der Typ gehört in die URL — sonst steht nach „Zurück" aus dem Vergleich wieder „Alle" da.
+  void router.replace({ name: 'versions', query: { ...route.query, day_type: typ ?? undefined } })
   void load()
 }
 
@@ -73,6 +75,30 @@ type Markierung = {
 
 const vergleichA = ref<Markierung | null>(null)
 const vergleichB = ref<Markierung | null>(null)
+
+/**
+ * Die A/B-Auswahl überlebt den Weg in den Vergleich und zurück.
+ *
+ * Bewusst im `history.state` des Eintrags statt in der URL oder im `sessionStorage`: Eine
+ * Markierung trägt Periode und Beginn mit (die bei einer periodenübergreifenden Auswahl nicht
+ * aus der geladenen Antwort kommen), und „Zurück" stellt genau diesen Eintrag wieder her —
+ * ein frischer Aufruf über das Menü beginnt dagegen leer. vue-router mischt fremde Schlüssel
+ * beim `replace` mit, der Periodenwechsel verliert die Auswahl also nicht.
+ */
+const HISTORY_KEY = 'versionsVergleich'
+
+function merkeAuswahl(): void {
+  const auswahl = { a: vergleichA.value, b: vergleichB.value }
+  window.history.replaceState({ ...window.history.state, [HISTORY_KEY]: JSON.parse(JSON.stringify(auswahl)) }, '')
+}
+
+function stelleAuswahlWiederHer(): void {
+  const gemerkt = window.history.state?.[HISTORY_KEY] as { a: Markierung | null; b: Markierung | null } | undefined
+  vergleichA.value = gemerkt?.a ?? null
+  vergleichB.value = gemerkt?.b ?? null
+}
+
+watch([vergleichA, vergleichB], merkeAuswahl)
 
 function waehlbar(version: { line: string; day_type: string; id: number }): boolean {
   const gesetzt = vergleichA.value ?? vergleichB.value
@@ -222,6 +248,8 @@ onMounted(async () => {
   }
 
   gewaehltePeriode.value = Number(route.query.period) || null
+  dayType.value = typeof route.query.day_type === 'string' ? route.query.day_type : null
+  stelleAuswahlWiederHer()
   await load()
 })
 </script>

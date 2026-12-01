@@ -1,11 +1,33 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import { fetchLineVersionDiff, type DiffPair, type LineVersionDiff } from '../services/scheduleDiff'
 import { formatClock, formatClockDelta, formatDate } from '../utils/timezone'
 
 const route = useRoute()
+const router = useRouter()
+
+/**
+ * Zurück zur Versionsauswahl. Kam man von dort, ist „Zurück" der richtige Weg: Der Eintrag trägt
+ * Periode, Typ und die A/B-Auswahl, von der aus sich direkt die Kurse übernehmen lassen. Ohne
+ * Vorgänger (Link geteilt, Seite neu geladen) geht es in die Periode der neueren Version.
+ */
+function zurueck(): void {
+  const vorher = window.history.state?.back
+  if (typeof vorher === 'string' && vorher.startsWith('/versions') && !vorher.startsWith('/versions/diff')) {
+    router.back()
+    return
+  }
+  const periode = diff.value?.to.period?.id
+  void router.push({
+    name: 'versions',
+    query: {
+      period: periode ? String(periode) : undefined,
+      day_type: diff.value?.from.day_type,
+    },
+  })
+}
 
 const diff = ref<LineVersionDiff | null>(null)
 const loading = ref(true)
@@ -82,7 +104,8 @@ const ZEILENFARBE: Record<string, string> = {
     <AppHeader />
 
     <main class="mx-auto max-w-6xl px-6 py-8">
-      <h1 class="text-2xl font-semibold text-slate-900">Versionsvergleich</h1>
+      <button class="text-sm text-slate-500 hover:text-slate-900" @click="zurueck">← Zurück zur Versionsauswahl</button>
+      <h1 class="mt-2 text-2xl font-semibold text-slate-900">Versionsvergleich</h1>
 
       <p v-if="error" class="mt-4 rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}</p>
       <p v-if="loading" class="mt-4 text-sm text-slate-500">Wird verglichen …</p>

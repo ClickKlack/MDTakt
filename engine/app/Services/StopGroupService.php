@@ -314,6 +314,48 @@ final class StopGroupService
         return 2 * self::EARTH_RADIUS_METERS * asin(min(1.0, sqrt($h)));
     }
 
+    /**
+     * Löst eine **automatische** Zuordnung, damit der nächste `sync()` den Halt in die Gruppe
+     * seines neuen Namens setzt. Der Weg für umbenannte Halte (FAHRPLANPERIODEN §5.1).
+     *
+     * Von Hand gesetzte Zuordnungen bleiben stehen — die Pflege hat Vorrang vor dem Namen.
+     */
+    public function releaseAutomatic(int $stopId): void
+    {
+        $mitglied = StopGroupMember::query()
+            ->where('consolidated_stop_id', $stopId)
+            ->where('assigned_via', StopGroupOrigin::Auto->value)
+            ->first();
+
+        if ($mitglied === null) {
+            return;
+        }
+
+        $gruppe = (int) $mitglied->stop_group_id;
+        $mitglied->delete();
+        $this->dropIfOrphaned($gruppe);
+
+        Log::debug('Automatic stop group membership released', [
+            'consolidated_stop_id' => $stopId,
+            'previous_group_id' => $gruppe,
+        ]);
+    }
+
+    /**
+     * Löscht eine leer zurückgebliebene Gruppe — aber nur, wenn kein Betriebshof an ihr hängt.
+     * Die Löschung kaskadiert auf `depot_stop_groups`; aus einem Automatik-Lauf heraus darf
+     * das keine Hof-Pflege mitreißen.
+     */
+    public function dropIfOrphaned(int $gruppenId): void
+    {
+        $leer = ! StopGroupMember::query()->where('stop_group_id', $gruppenId)->exists();
+        $hofGebunden = DB::table('depot_stop_groups')->where('stop_group_id', $gruppenId)->exists();
+
+        if ($leer && ! $hofGebunden) {
+            StopGroup::query()->whereKey($gruppenId)->delete();
+        }
+    }
+
     private function dropIfEmpty(?int $gruppenId): void
     {
         if ($gruppenId === null) {

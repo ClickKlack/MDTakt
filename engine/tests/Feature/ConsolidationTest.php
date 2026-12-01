@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\StopGroupOrigin;
 use App\Models\Calendar;
 use App\Models\ConsolidatedStop;
 use App\Models\ConsolidatedStopTime;
@@ -12,9 +13,11 @@ use App\Models\ConsolidatedTrip;
 use App\Models\LineVersion;
 use App\Models\Route;
 use App\Models\Stop;
+use App\Models\StopGroup;
 use App\Models\StopTime;
 use App\Models\Trip;
 use App\Services\ScheduleVersionService;
+use App\Services\StopGroupService;
 use App\Services\TripSignatureService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -202,6 +205,131 @@ final class ConsolidationTest extends TestCase
         $this->assertSame('Zoo', $versionen[1]->name);
         $this->assertTrue($versionen[1]->from_confirmed, 'Der Wechsel selbst ist beobachtet');
         $this->assertFalse($versionen[0]->from_confirmed, 'Die erste Sichtung ist nur eine Untergrenze');
+    }
+
+    /** Neuer Feed-Build: neue Surrogat-IDs, Halte laut `$halte` = [stop_id => [Name, lat, lon]]. */
+    private function reimport(array $halte): void
+    {
+        StopTime::query()->delete();
+        Trip::query()->delete();
+        Stop::query()->delete();
+
+        foreach ($halte as $stopId => [$name, $lat, $lon]) {
+            Stop::factory()->create(['stop_id' => $stopId, 'stop_name' => $name, 'lat' => $lat, 'lon' => $lon]);
+        }
+
+        $ids = array_keys($halte);
+        $this->minimalerFahrplan((string) $ids[0], (string) $ids[1]);
+    }
+
+    public function test_renaming_a_stop_on_identical_coordinates_keeps_the_identity(): void
+    {
+        // Der reale Fall vom 25.10.2026: „AMO/Steubenallee" heißt seitdem „AMO/Gruson-Gewächshäuser".
+        $this->reimport([
+            'R1' => ['AMO/Steubenallee', 52.1148100, 11.6294130],
+            'R2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+        $halt = ConsolidatedStop::query()->where('name_key', 'amosteubenallee')->sole();
+
+        $this->reimport([
+            'N1' => ['AMO/Gruson-Gewächshäuser', 52.1148100, 11.6294130],
+            'N2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+
+        $this->assertSame(2, ConsolidatedStop::query()->count(), 'Umbenennung darf keine neue Identität erzeugen');
+        $this->assertSame('amogrusongewaechshaeuser', $halt->fresh()->name_key, 'Der neue Name trägt künftig die Zuordnung');
+
+        $versionen = $halt->versions()->orderBy('valid_from')->get();
+        $this->assertSame(['AMO/Steubenallee', 'AMO/Gruson-Gewächshäuser'], $versionen->pluck('name')->all());
+        $this->assertTrue($versionen[1]->from_confirmed);
+
+        $this->assertSame(
+            'AMO/Gruson-Gewächshäuser',
+            StopGroup::query()->whereKey(app(StopGroupService::class)->groupIdFor($halt->id))->value('name'),
+            'Die Haltestelle folgt dem neuen Namen',
+        );
+        $this->assertFalse(StopGroup::query()->where('name', 'AMO/Steubenallee')->exists(), 'Die leere alte Gruppe verschwindet');
+    }
+
+    public function test_renamed_stop_keeps_a_manual_group_assignment(): void
+    {
+        $this->reimport([
+            'R1' => ['Halberst. Str./Leipz. Str.', 52.1200000, 11.6200000],
+            'R2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+        $halt = ConsolidatedStop::query()->where('name_key', 'halberststrasseleipzstrasse')->sole();
+
+        $landgericht = StopGroup::query()->create(['name' => 'Landgericht', 'name_key' => 'landgericht', 'created_via' => StopGroupOrigin::Manual]);
+        app(StopGroupService::class)->assign($halt->id, $landgericht);
+
+        $this->reimport([
+            'N1' => ['Landgericht', 52.1200000, 11.6200000],
+            'N2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+
+        $this->assertSame($landgericht->id, app(StopGroupService::class)->groupIdFor($halt->id));
+    }
+
+    public function test_differently_named_stops_seen_together_on_one_point_stay_apart(): void
+    {
+        // „Bördepark Ost" (Tram) und „Bördepark Ost, alle Richtungen" (Bus) — beide gleichzeitig im Feed.
+        $this->reimport([
+            'R1' => ['Bördepark Ost', 52.1000000, 11.6000000],
+            'R2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+
+        $this->reimport([
+            'N1' => ['Bördepark Ost', 52.1000000, 11.6000000],
+            'N2' => ['Beta', 52.1500000, 11.6400000],
+            'N3' => ['Magdeburg Bördepark Ost, alle Richtungen', 52.1000000, 11.6000000],
+        ]);
+        $this->konsolidieren();
+
+        $this->assertSame(3, ConsolidatedStop::query()->count(), 'Ein noch gesehener Halt ist kein Vorgänger');
+        $this->assertTrue(ConsolidatedStop::query()->where('name_key', 'boerdeparkost')->exists());
+    }
+
+    public function test_rename_requires_identical_coordinates(): void
+    {
+        $this->reimport([
+            'R1' => ['Alpha', 52.1400000, 11.6300000],
+            'R2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+
+        // 5 m daneben und anders benannt: kein Beleg für dieselbe Stelle.
+        $this->reimport([
+            'N1' => ['Gamma', 52.1400450, 11.6300000],
+            'N2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+
+        $this->assertSame(3, ConsolidatedStop::query()->count());
+    }
+
+    public function test_two_new_names_on_one_vanished_point_create_new_identities(): void
+    {
+        $this->reimport([
+            'R1' => ['Alpha', 52.1400000, 11.6300000],
+            'R2' => ['Beta', 52.1500000, 11.6400000],
+        ]);
+        $this->konsolidieren();
+        $alpha = ConsolidatedStop::query()->where('name_key', 'alpha')->sole();
+
+        $this->reimport([
+            'N1' => ['Gamma', 52.1400000, 11.6300000],
+            'N2' => ['Beta', 52.1500000, 11.6400000],
+            'N3' => ['Delta', 52.1400000, 11.6300000],
+        ]);
+        $this->konsolidieren();
+
+        $this->assertSame('alpha', $alpha->fresh()->name_key, 'Nicht entscheidbar — kein Nachfolger');
+        $this->assertSame(4, ConsolidatedStop::query()->count());
     }
 
     // ---------------------------------------------------------- Fahrplan-Inhalte

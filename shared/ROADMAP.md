@@ -576,6 +576,10 @@ Nicht ursprünglich geplant, sondern aus dem Bedarf entstanden, den konsolidiert
 - [x] `consolidated_stops` + `consolidated_stop_versions` (Dedup: ≤ 12 m + normalisierter Name),
       `consolidated_trips`, `consolidated_stop_times`. Am Realbestand: **730 Roh-Halte → 614 Identitäten**,
       12.320 Fahrten, 230.254 Haltzeiten; Erstlauf ~11 s, Folgelauf ~2 s
+- [x] **Umbenannte Halte behalten ihre Identität** (01.12.2026, FAHRPLANPERIODEN §5.1): identischer Anker + alter
+      Name nicht mehr im Import → neuer Namensschlüssel statt neuer Identität. Bereinigung des Bestands per
+      `stops:merge-renamed --stop=<Id>` je Paar (11 Kandidaten, 3 freigegeben). Nebenbei im Versionsvergleich: Eine reine Verfrühung wurde als
+      `route` statt `time_and_route` eingestuft (`max()` über Deltas mit 0)
 - [x] Merge beim Import-`finish` nach §5.3 — idempotent ohne Vergleichslogik: Der Fingerprint einer Version
       **ist** die sortierte Menge ihrer Fahrt-Signaturen, also schreibt ein Folge-Import nur neue Versionen
 - [x] ~~`dated_exceptions`~~ — **entfällt** (folgt aus der Entscheidung vom 18.08.2026, FAHRPLANPERIODEN §5.4:

@@ -213,6 +213,23 @@ bleiben **eingefroren** erhalten. **Die App (Linien, Fahrplan, Umläufe, Matchin
   Damit ist auch die alte Sorge ausgeräumt: Die „**338 von 730** bei 20 m" waren falsch gruppiert — 181 der 190 Paare
   heißen **identisch**, 7 weitere sind reine Schreibvarianten (`Listemannstr.` ↔ `Listemannstraße`,
   `Magdeburg, Zoo` ↔ `Zoo`). Deren Verschmelzung ist genau das Gewollte, nicht der Schaden.
+
+  **Umbenennungen — entschieden 01.12.2026.** Die Namensbedingung allein machte aus jeder Umbenennung einen neuen
+  Halt: `AMO/Steubenallee` → `AMO/Gruson-Gewächshäuser` (Build vom 25.10.2026) lag auf **exakt** denselben Koordinaten
+  und wurde trotzdem zu zwei Identitäten. Der Versionsvergleich zeigte daraufhin in jeder Fahrt der Linien 1–6, 8, 10
+  und N2 einen Halt als „entfällt" und einen als „neu". Deshalb gilt zusätzlich: Ein Roh-Halt **ohne** namensgleiche
+  Identität übernimmt eine Identität, wenn
+  - ihr Anker **identisch** ist (Spaltengenauigkeit, ≈ 1 cm — keine Schwelle; ein anders benannter Halt 5 m daneben
+    ist kein Beleg für dieselbe Stelle),
+  - sie im **selben Import nicht mehr** unter ihrem bisherigen Namen vorkommt (hält `Bördepark Ost` und
+    `Bördepark Ost, alle Richtungen` auseinander, die gleichzeitig im Feed stehen) und
+  - genau **ein** neuer Name sie beansprucht.
+
+  Die Identität bekommt den neuen Namensschlüssel, die Attribut-Historie eine neue Version mit beobachtetem Wechsel.
+  Eine **automatische** Haltestellen-Zuordnung folgt dem neuen Namen, eine von Hand gesetzte bleibt. Die vorher doppelt
+  angelegten Halte führt `stops:merge-renamed` zusammen (DEPLOYMENT §7b-ter) — **nur je Paar auf ausdrückliche
+  Nennung**. Am Realbestand 11 Kandidaten; freigegeben sind AMO (2×) und `Halberst. Str./Leipz. Str.` → `Landgericht`,
+  offen u. a. `IKEA SEV` → `IKEA` und `Milchweg SEV` → `Milchweg` (Ersatzhalt oder Umbenennung?).
 - **Steige verschmelzen — bewusst** (entschieden 21.08.2026). **9 Paare (18 Halte) liegen auf exakt identischen
   Koordinaten** und tragen dort die beiden Fahrtrichtungen: `Maybachstraße` etwa als zwei `stop_id`s, beide Linie 59,
   mit 18 bzw. 19 Fahrten. **Keine** Koordinaten-Schwelle trennt die, auch 0 m nicht — und `trips.direction_id` ist im

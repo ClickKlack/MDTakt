@@ -116,6 +116,22 @@ final class LineVersionDiffTest extends TestCase
         $this->assertSame('route', $d['changed'][0]['reason']);
     }
 
+    public function test_earlier_times_with_changed_route_are_reported_as_time_and_route(): void
+    {
+        // Der reale Fall: Linie 2, 913 → 983 — ein Halt getauscht, der Rest eine Minute früher.
+        // Unveränderte Halte tragen Delta 0; ein Maximum über die Deltas wäre dann 0.
+        $a = $this->f->version('1', FahrplanTyp::MoFrNormal, 1);
+        $b = $this->f->version('1', FahrplanTyp::MoFrNormal, 2);
+
+        $this->f->fahrt($a, ['A', 'B', 'C', 'D'], ['07:00:00', '07:05:00', '07:10:00', '07:15:00']);
+        $this->f->fahrt($b, ['A', 'X', 'C', 'D'], ['06:59:00', '07:04:00', '07:10:00', '07:15:00']);
+
+        $paar = $this->vergleiche($a, $b)['changed'][0];
+
+        $this->assertSame('time_and_route', $paar['reason'], 'Die Verfrühung darf nicht verschwiegen werden');
+        $this->assertSame(-60, $paar['shift_seconds']);
+    }
+
     public function test_stop_detail_marks_added_and_removed_stops(): void
     {
         $a = $this->f->version('1', FahrplanTyp::MoFrNormal, 1);

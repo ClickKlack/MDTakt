@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\DB;
  * die jüngste beobachtete Version gewinnt.
  *
  * **Bekannte Vereinfachung:** Für eine historische Fahrplan-Version wäre streng genommen der
- * Name richtig, der am damaligen Tag galt — nicht der heutige. Das bleibt bewusst offen,
- * solange im Realbestand genau ein Halt überhaupt zwei Namensversionen trägt. Sollte sich das
- * ändern, ist hier der Ort dafür.
+ * Name richtig, der am damaligen Tag galt — nicht der heutige. Seit Umbenennungen die
+ * Identität behalten (FAHRPLANPERIODEN §5.1, 01.12.2026), tragen gut ein Dutzend Halte zwei
+ * Namen; ein Versionsvergleich zeigt dann auf beiden Seiten den aktuellen. Gewollt — er soll
+ * die Umbenennung gerade nicht als Laufweg-Wechsel melden. Ein datumsgenauer Name gehörte hierher.
  */
 final class ConsolidatedStopNameResolver
 {

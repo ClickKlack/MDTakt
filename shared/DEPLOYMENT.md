@@ -446,6 +446,29 @@ Tag. Im Dev-Bestand waren es 16 Versionen mit 1522 Fahrten und null Kurszuordnun
 > Kurspflege**: `course_trips` und `trip_links` hängen per `cascadeOnDelete` an `consolidated_trips` und damit an
 > den Linien-Versionen. Dafür ist er hier der falsche Weg.
 
+## 7b-ter. Einmalige Bereinigung: umbenannte Halte (01.12.2026)
+
+Vor der Umbenennungs-Regel (FAHRPLANPERIODEN §5.1, 01.12.2026) legte der Import für jeden umbenannten Halt eine
+zweite Identität auf denselben Koordinaten an. `stops:merge-renamed` führt jedes solche Paar zusammen: Haltezeiten,
+Fahrt-Enden, Verknüpfungen und Namens-Historie wandern an die ältere Identität, die jüngere wird gelöscht.
+**Bewusst nicht im Deployment-Skript** — wie §7b-bis.
+
+```bash
+php artisan stops:merge-renamed                                  # Kandidaten auflisten, schreibt nichts
+php artisan stops:merge-renamed --stop=190 --stop=552 --dry-run  # gewählte Paare probeweise
+php artisan stops:merge-renamed --stop=190 --stop=552            # dann anwenden
+```
+
+**Zusammengeführt wird nur, was per `--stop` genannt ist** (alte oder neue Halt-Id des Paars). Nicht jede Namensfolge
+auf demselben Punkt ist zweifelsfrei eine Umbenennung — `IKEA SEV` → `IKEA` kann auch ein Ersatzhalt sein, der dem
+regulären Halt weicht. Freigegeben am 01.12.2026: AMO/Steubenallee → AMO/Gruson-Gewächshäuser (190, 552) und
+Halberst. Str./Leipz. Str. → Landgericht (116). Die übrigen Kandidaten sind offen.
+
+Zusammengeführt wird nur, was **nacheinander** gesehen wurde; Halte, die gleichzeitig im Feed standen, bleiben
+getrennt. Die Fahrt-Signatur enthält keine Halte — Versionen, Fingerprints, Kurse und Anschlüsse bleiben unberührt.
+Automatische Haltestellen-Zuordnungen folgen dem neuen Namen, von Hand gesetzte bleiben; eine leer zurückbleibende
+Haltestelle verschwindet, sofern kein Betriebshof an ihr hängt. Idempotent: Ein zusammengeführtes Paar taucht in der Kandidatenliste nicht mehr auf.
+
 ## 7c. Erstmalige Einrichtung der `.env` auf dem Server
 
 Die `.env` enthält Geheimnisse und wird **nie** vom Skript übertragen. Einmalig von Hand:

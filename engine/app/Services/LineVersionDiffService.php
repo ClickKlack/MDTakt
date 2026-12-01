@@ -293,7 +293,9 @@ final class LineVersionDiffService
         ));
 
         $laufwegGeaendert = $a['stops'] !== $b['stops'];
-        $zeitGeaendert = $deltas !== [] && max($deltas) !== 0;
+        // Nicht `max()`: Unveränderte Halte tragen 0 — bei einer reinen Verfrühung wäre das
+        // Maximum 0 und die Zeitänderung verschwiegen.
+        $zeitGeaendert = array_filter($deltas, static fn (int $d): bool => $d !== 0) !== [];
 
         $paar = [
             'reason' => match (true) {

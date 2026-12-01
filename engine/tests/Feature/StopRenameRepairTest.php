@@ -71,7 +71,7 @@ final class StopRenameRepairTest extends TestCase
 
         $bericht = app(StopRenameRepairService::class)->repair(ConsolidatedStop::query()->pluck('id')->all(), false);
 
-        $this->assertSame([['survivor_id' => $alt->id, 'absorbed_id' => $neu->id, 'stop_times' => 1]], $bericht);
+        $this->assertSame([['survivor_id' => $alt->id, 'absorbed_id' => $neu->id, 'distance' => 0.0, 'stop_times' => 1]], $bericht);
         $this->assertNull(ConsolidatedStop::query()->find($neu->id));
         $this->assertSame(0, ConsolidatedStopTime::query()->where('stop_id', $neu->id)->count());
 
@@ -148,9 +148,42 @@ final class StopRenameRepairTest extends TestCase
     public function test_repair_ignores_different_points(): void
     {
         $this->haltAmPunkt('Alpha', '2026-09-21', '2026-10-20');
-        $this->haltAmPunkt('Gamma', '2026-10-25', '2026-11-29', '52.1148200');
+        // 22 m nördlich — jenseits der Steig-Schwelle.
+        $this->haltAmPunkt('Gamma', '2026-10-25', '2026-11-29', '52.1150100');
 
         $this->assertSame([], app(StopRenameRepairService::class)->repair(ConsolidatedStop::query()->pluck('id')->all(), false));
+    }
+
+    public function test_repair_finds_platforms_whose_anchor_moved_a_few_meters(): void
+    {
+        // Der reale Fall Landgericht: Der neue Name bekam an einem Nachbar-Steig eine eigene
+        // Identität, ihr Anker liegt 5 m neben dem des alten Steigs.
+        $alt = $this->haltAmPunkt('Halberst. Str./Leipz. Str.', '2026-09-21', '2026-10-25', '52.1177560', '11.6186200');
+        $neu = $this->haltAmPunkt('Landgericht', '2026-11-01', '2026-11-29', '52.1178000', '11.6187070');
+
+        $bericht = app(StopRenameRepairService::class)->repair([$alt->id], false);
+
+        $this->assertSame($neu->id, $bericht[0]['absorbed_id']);
+        $this->assertEqualsWithDelta(7.4, $bericht[0]['distance'], 0.5);
+
+        $alt->refresh();
+        $this->assertSame('52.1178000', sprintf('%.7F', (float) $alt->anchor_lat), 'Der Anker folgt dem aktuellen Feed');
+        $this->assertSame('11.6187070', sprintf('%.7F', (float) $alt->anchor_lon));
+    }
+
+    public function test_repair_follows_a_chain_of_renames(): void
+    {
+        $a = $this->haltAmPunkt('Alpha', '2026-09-01', '2026-09-20');
+        $b = $this->haltAmPunkt('Beta', '2026-09-27', '2026-10-20');
+        $c = $this->haltAmPunkt('Gamma', '2026-10-25', '2026-11-29');
+
+        $bericht = app(StopRenameRepairService::class)->repair([$a->id, $b->id, $c->id], false);
+
+        $this->assertSame([[$a->id, $b->id], [$a->id, $c->id]], array_map(
+            static fn (array $z): array => [$z['survivor_id'], $z['absorbed_id']],
+            $bericht,
+        ));
+        $this->assertSame(['Alpha', 'Beta', 'Gamma'], $a->versions()->orderBy('valid_from')->pluck('name')->all());
     }
 
     public function test_dry_run_writes_nothing(): void

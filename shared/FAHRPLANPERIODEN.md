@@ -228,7 +228,8 @@ bleiben **eingefroren** erhalten. **Die App (Linien, Fahrplan, Umläufe, Matchin
   Die Identität bekommt den neuen Namensschlüssel, die Attribut-Historie eine neue Version mit beobachtetem Wechsel.
   Eine **automatische** Haltestellen-Zuordnung folgt dem neuen Namen, eine von Hand gesetzte bleibt. Die vorher doppelt
   angelegten Halte führt `stops:merge-renamed` zusammen (DEPLOYMENT §7b-ter) — **nur je Paar auf ausdrückliche
-  Nennung**. Am Realbestand 11 Kandidaten; freigegeben sind AMO (2×) und `Halberst. Str./Leipz. Str.` → `Landgericht`,
+  Nennung**; Kandidaten im Umkreis der Steig-Schwelle (12 m), weil der neue Name bei mehreren Steigen oft an einem
+  Nachbar-Steig eine eigene Identität bekam. Am Realbestand 11 Kandidaten; freigegeben sind AMO (2×) und `Halberst. Str./Leipz. Str.` → `Landgericht`,
   offen u. a. `IKEA SEV` → `IKEA` und `Milchweg SEV` → `Milchweg` (Ersatzhalt oder Umbenennung?).
 - **Steige verschmelzen — bewusst** (entschieden 21.08.2026). **9 Paare (18 Halte) liegen auf exakt identischen
   Koordinaten** und tragen dort die beiden Fahrtrichtungen: `Maybachstraße` etwa als zwei `stop_id`s, beide Linie 59,

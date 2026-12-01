@@ -464,7 +464,8 @@ auf demselben Punkt ist zweifelsfrei eine Umbenennung — `IKEA SEV` → `IKEA` 
 regulären Halt weicht. Freigegeben am 01.12.2026: AMO/Steubenallee → AMO/Gruson-Gewächshäuser (190, 552) und
 Halberst. Str./Leipz. Str. → Landgericht (116). Die übrigen Kandidaten sind offen.
 
-Zusammengeführt wird nur, was **nacheinander** gesehen wurde; Halte, die gleichzeitig im Feed standen, bleiben
+Kandidat ist ein Paar mit verschiedenem Namen, Ankern höchstens 12 m auseinander (Steig-Schwelle — bei mehreren Steigen
+hing der neue Name oft an einem Nachbar-Steig, z. B. Landgericht) und **nacheinander** gesehen; Halte, die gleichzeitig im Feed standen, bleiben
 getrennt. Die Fahrt-Signatur enthält keine Halte — Versionen, Fingerprints, Kurse und Anschlüsse bleiben unberührt.
 Automatische Haltestellen-Zuordnungen folgen dem neuen Namen, von Hand gesetzte bleiben; eine leer zurückbleibende
 Haltestelle verschwindet, sofern kein Betriebshof an ihr hängt. Idempotent: Ein zusammengeführtes Paar taucht in der Kandidatenliste nicht mehr auf.

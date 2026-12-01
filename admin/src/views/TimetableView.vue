@@ -17,7 +17,7 @@ import {
   type TimetableTrip,
 } from '../services/timetable'
 import { acceptQuestion, acceptSightings, rejectSightings } from '../services/sightings'
-import { formatClock, formatDate } from '../utils/timezone'
+import { formatClock, formatDate, todayDate } from '../utils/timezone'
 import { lineSortKey, lineTypeOrder } from '../utils/lineStyle'
 
 const route = useRoute()
@@ -88,7 +88,37 @@ async function loadVersions(bevorzugt: number | null = null): Promise<void> {
   }
 
   const treffer = versions.value.find((v) => v.id === bevorzugt)
-  await selectVersion((treffer ?? versions.value[versions.value.length - 1]).id)
+  await selectVersion((treffer ?? relevanteVersion(versions.value, todayDate())).id)
+}
+
+/**
+ * Die Version, die man ohne ausdrückliche Wahl sehen will: die **heute** gültige, sonst die
+ * **nächste** kommende, sonst die zuletzt gültige. Die höchste Versionsnummer ist es oft nicht —
+ * eine kurze Sonderversion (etwa ein einzelner Feiertag) liegt in der Zukunft und trägt dennoch
+ * die größte Nummer.
+ *
+ * Gültigkeiten sind reine Kalenderdaten (`YYYY-MM-DD`), der Textvergleich ist deshalb der
+ * Datumsvergleich. Gelten mehrere zugleich, gewinnt die jüngere Version.
+ */
+function relevanteVersion(liste: LineVersion[], heute: string): LineVersion {
+  const absteigend = liste.slice().sort((a, b) => b.version_no - a.version_no)
+
+  const aktuell = absteigend.find((v) => v.intervals.some((i) => i.valid_from <= heute && heute <= i.valid_to))
+  if (aktuell) {
+    return aktuell
+  }
+
+  const beginn = (v: LineVersion): string | null =>
+    v.intervals.map((i) => i.valid_from).filter((d) => d > heute).sort()[0] ?? null
+  const kommend = absteigend
+    .filter((v) => beginn(v) !== null)
+    .sort((a, b) => beginn(a)!.localeCompare(beginn(b)!))[0]
+  if (kommend) {
+    return kommend
+  }
+
+  const ende = (v: LineVersion): string => v.intervals.map((i) => i.valid_to).sort().at(-1) ?? ''
+  return absteigend.slice().sort((a, b) => ende(b).localeCompare(ende(a)))[0] ?? absteigend[0]!
 }
 
 /**
@@ -503,21 +533,30 @@ function gueltigkeit(version: LineVersion): string {
           <!-- Version -->
           <div v-if="versions.length > 0" class="mt-4 flex flex-wrap items-center gap-2">
             <span class="text-sm text-slate-500">Version:</span>
-            <button
-              v-for="v in versions"
-              :key="v.id"
-              class="rounded-md border px-3 py-1.5 text-sm transition"
-              :class="
-                selectedVersion === v.id
-                  ? 'border-slate-800 bg-white font-medium text-slate-900'
-                  : 'border-slate-300 text-slate-600 hover:bg-white'
-              "
-              :title="gueltigkeit(v)"
-              @click="selectVersion(v.id)"
-            >
-              v{{ v.version_no }}
-              <span class="ml-1 text-xs text-slate-400">{{ v.trip_count ?? '—' }} Fahrten</span>
-            </button>
+            <!-- Eigener Tooltip statt `title`: Der native erscheint erst nach rund einer Sekunde,
+                 beim Suchen über viele Versionen ist das zu träge. -->
+            <div v-for="v in versions" :key="v.id" class="group relative">
+              <button
+                class="rounded-md border px-3 py-1.5 text-sm transition"
+                :class="
+                  selectedVersion === v.id
+                    ? 'border-slate-800 bg-white font-medium text-slate-900'
+                    : 'border-slate-300 text-slate-600 hover:bg-white'
+                "
+                :aria-describedby="`gueltigkeit-${v.id}`"
+                @click="selectVersion(v.id)"
+              >
+                v{{ v.version_no }}
+                <span class="ml-1 text-xs text-slate-400">{{ v.trip_count ?? '—' }} Fahrten</span>
+              </button>
+              <div
+                :id="`gueltigkeit-${v.id}`"
+                role="tooltip"
+                class="pointer-events-none absolute left-1/2 top-full z-20 mt-1 hidden w-max max-w-xs -translate-x-1/2 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block group-focus-within:block"
+              >
+                {{ gueltigkeit(v) }}
+              </div>
+            </div>
           </div>
 
           <p
